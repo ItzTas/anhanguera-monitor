@@ -107,7 +107,7 @@ start the monitor. Run them with a short one (`TMPDIR=/tmp`). Under the hub the 
 directory `PLUGIN_UNIX_SOCKET_DIR` names, under `/run/monitor-hub`.
 
 CI (`.github/workflows/docker.yml`) runs `cargo fmt --check`, clippy and `cargo test --locked`
-against a `postgres:18-alpine` service, with Go 1.27.2 for the conformance command. On a push to
+against a `postgres:18-alpine` service, with Go 1.27.4 for the conformance command. On a push to
 `main` the `release` job then computes the next version from the Conventional Commits since the last
 `v*` tag (`mathieudutour/github-tag-action`): `feat` is minor; `fix`, `perf`, `chore`, `refactor` and
 `build` are patch; a breaking `feat!`, `fix!` or `perf!` (or a `BREAKING CHANGE:` footer on those
