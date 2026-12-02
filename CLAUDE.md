@@ -15,8 +15,8 @@ calendar is a safety net. When the monitor cannot read the portal it says so: a 
 parse is reported, never read as "nothing to pay". It only reads, and writes nothing on the portal.
 
 The hub runs the image in a container of its own, through its executor. The image holds
-`/monitor/monitor.json`, `/monitor/settings.json` and the binary `/monitor/anhanguera-monitor`.
-The binary is the `ENTRYPOINT` and `CMD` is `["monitor"]`.
+`/monitor/monitor.json`, `/monitor/settings.json`, the binary `/monitor/anhanguera-monitor` and an
+empty `/data` owned by `65532:65532`. The binary is the `ENTRYPOINT` and `CMD` is `["monitor"]`.
 The executor runs the container as `65532:65532` with a read-only root filesystem, mounts the
 monitor's data volume on `/data` and puts `["validate-settings"]` in place of `CMD` to check
 settings. `monitor.json` declares `protocol_version` 1 and a `data_version` equal to the number of

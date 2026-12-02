@@ -66,8 +66,8 @@ account.
 ## Running under monitor-hub
 
 The monitor needs a hub that speaks protocol version 1. The hub runs the image in a container of
-its own. The image holds `/monitor/monitor.json`, `/monitor/settings.json` and the binary. Its
-`ENTRYPOINT` is the binary and its `CMD` is `monitor`.
+its own. The image holds `/monitor/monitor.json`, `/monitor/settings.json`, the binary and an
+empty `/data` owned by user `65532`. Its `ENTRYPOINT` is the binary and its `CMD` is `monitor`.
 Started by hand, it prints the SDK's not-launched message and exits 1. The monitor reads the
 configuration document from the file named by `MONITOR_HUB_CONFIG_FILE` once, at start, and
 deletes it. To install it, give the image, such as `ghcr.io/itztas/anhanguera-monitor:<version>`,

@@ -208,5 +208,6 @@ The database layer adds these lines to the log. None carries the address or a pa
 - The image builds on the build machine's platform with `cargo zigbuild` for
   `x86_64-unknown-linux-musl` and `aarch64-unknown-linux-musl`. The final stage has only `COPY`
   instructions, so no emulation is needed. It carries `monitor.json`, `settings.json` and the
-  binary under `/monitor/`. The binary is the `ENTRYPOINT` and `CMD` is `["monitor"]`.
+  binary under `/monitor/`, and an empty `/data` owned by `65532:65532`. The binary is the
+  `ENTRYPOINT` and `CMD` is `["monitor"]`.
 - Never change the versions pinned in `.prototools`.

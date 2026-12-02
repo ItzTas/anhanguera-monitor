@@ -44,7 +44,7 @@ RUN case "$TARGETARCH" in \
       *) echo "unsupported target platform: $TARGETARCH" >&2; exit 1 ;; \
     esac \
     && cargo zigbuild --release --locked --target "$target" \
-    && mkdir /out \
+    && mkdir -p /out/data \
     && cp "target/${target}/release/anhanguera-monitor" /out/anhanguera-monitor
 
 FROM scratch
@@ -52,6 +52,7 @@ FROM scratch
 COPY monitor.json /monitor/monitor.json
 COPY settings.json /monitor/settings.json
 COPY --from=build /out/anhanguera-monitor /monitor/anhanguera-monitor
+COPY --from=build --chown=65532:65532 /out/data /data
 
 USER 65532:65532
 
