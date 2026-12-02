@@ -295,6 +295,7 @@ mod tests {
     use chrono_tz::Tz;
     use monitor_hub_sdk::Monitor as _;
     use monitor_hub_sdk::proto::{EventsRequest, State, StatusRequest};
+    use sea_orm_migration::MigratorTrait;
     use serde_json::{Value, json};
     use tokio::net::TcpListener;
     use tokio::runtime::{Builder, Runtime};
@@ -305,6 +306,7 @@ mod tests {
     use crate::ava::model::{CalendarEvent, CourseEnrollment, InvoiceHome, Quiz, Subject};
     use crate::config::BillingDayNet;
     use crate::logtest::{captured, logged};
+    use crate::migration::Migrator;
     use crate::monitor::{Monitor, MonitorOptions};
     use crate::payments::PaymentOptions;
     use crate::portal::Portal;
@@ -502,21 +504,31 @@ mod tests {
         assert_eq!(status.last_success_at, None);
     }
 
-    #[test]
-    fn monitor_json_matches_the_contract() {
-        let manifest: Value = serde_json::from_str(include_str!(concat!(
+    fn manifest() -> Value {
+        serde_json::from_str(include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/monitor.json"
         )))
-        .expect("monitor.json is JSON");
+        .expect("monitor.json is JSON")
+    }
 
+    #[test]
+    fn monitor_json_matches_the_contract() {
         assert_eq!(
-            manifest,
+            manifest(),
             json!({
-                "protocol_version": 2,
+                "protocol_version": 1,
                 "name": "anhanguera",
-                "command": ["anhanguera-monitor", "monitor"],
+                "data_version": 1,
             })
+        );
+    }
+
+    #[test]
+    fn data_version_counts_the_migrations() {
+        assert_eq!(
+            manifest()["data_version"],
+            json!(Migrator::migrations().len())
         );
     }
 }

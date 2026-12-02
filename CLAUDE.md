@@ -8,15 +8,19 @@ A monitor-hub monitor. It reads a student's account on the Anhanguera student po
 records events: an invoice to pay, a payment about to fall due, coursework about to close, and an
 urgent event whenever it cannot read the portal. The hub reads those events and sends the
 notifications. The monitor is written in Rust on the monitor-hub SDK (`monitor-hub-sdk`, git tag
-`sdk-rust/v0.5.0`).
+`sdk-rust/v0.7.0`) and speaks the hub's protocol version 1.
 
 Payments come first. Coursework follows, for the courses named in `COURSES`. The academic
 calendar is a safety net. When the monitor cannot read the portal it says so: a page it could not
 parse is reported, never read as "nothing to pay". It only reads, and writes nothing on the portal.
 
-The image does not run on its own. It holds `/monitor/monitor.json`, `/monitor/settings.json` and
-`/monitor/anhanguera-monitor`, and the hub copies `/monitor/` to
-`/opt/monitor-hub/monitors/anhanguera/`.
+The hub runs the image in a container of its own, through its executor. The image holds
+`/monitor/monitor.json`, `/monitor/settings.json` and the binary `/monitor/anhanguera-monitor`.
+The binary is the `ENTRYPOINT` and `CMD` is `["monitor"]`.
+The executor runs the container as `65532:65532` with a read-only root filesystem, mounts the
+monitor's data volume on `/data` and puts `["validate-settings"]` in place of `CMD` to check
+settings. `monitor.json` declares `protocol_version` 1 and a `data_version` equal to the number of
+migrations in `Migrator::migrations`. The hub's `docs/protocol.md` has the full contract.
 
 **Before creating or moving a module, test file, migration, GraphQL document or any
 config/scaffolding file, read `.claude/skills/project-structure/SKILL.md`.** It holds the full
@@ -85,13 +89,13 @@ skipping.
   go to the first schema on the search path.
 - `sh` with `kill` for the tests that start the binary and signal it.
 - The conformance command for `tests/conformance.rs`: the binary named by `MONITOR_CONFORMANCE`,
-  or else `go install` of `monitor-conformance` at the SDK's Go tag `sdk-go/v0.7.0`, cached under
+  or else `go install` of `monitor-conformance` at the SDK's Go tag `sdk-go/v0.9.0`, cached under
   `~/.cache/monitor-hub/monitor-conformance/`. It fails a monitor whose `Watch` answers
   `UNIMPLEMENTED`. The test passes `monitor_dir`, so the command also checks `settings.json` and
   runs `validate-settings` with an empty environment.
 - `tests/settings.rs` checks `settings.json` and the validator with the testkit's `check`, the
-  configuration structure with `assert_no_drift`, and a document on descriptor 3 with
-  `command_with_document`, which needs `sh`.
+  configuration structure with `assert_no_drift`, and a document in a file with
+  `command_with_document`.
 - The portal is a fake GraphQL server (`tests/support/fake_ava.rs`) that serves the fictitious
   answers in `testdata/ava/`. Cycle tests use a fake `Portal` (`tests/support/fake_portal.rs`).
 
@@ -99,8 +103,8 @@ The binary of `tests/store.rs` takes about 33 s, because two tests pause a TCP p
 (`tests/support/proxy.rs`) and wait for the lock's 30 s loss limit to run out.
 
 The SDK refuses Unix socket paths longer than 100 bytes, so a long `TMPDIR` breaks the tests that
-start the monitor. Run them with a short one (`TMPDIR=/tmp`). The same holds under the hub, where
-`TMPDIR` is `/tmp`.
+start the monitor. Run them with a short one (`TMPDIR=/tmp`). Under the hub the socket goes in the
+directory `PLUGIN_UNIX_SOCKET_DIR` names, under `/run/monitor-hub`.
 
 CI (`.github/workflows/docker.yml`) runs `cargo fmt --check`, clippy and `cargo test --locked`
 against a `postgres:18-alpine` service, with Go 1.27.2 for the conformance command. On a push to
@@ -119,11 +123,11 @@ compute the same tag.
 
 ## Configuration
 
-`settings.json` (version 2) declares every setting, with its default, and `src/config.rs` embeds
+`settings.json` (version 1) declares every setting, with its default, and `src/config.rs` embeds
 it as `SETTINGS_JSON`. The image ships it as `/monitor/settings.json`. Each field has a `group`
 for the hub's settings page. The monitor reads one JSON document through the SDK
-(`monitor_hub_sdk::config::load`). When `MONITOR_HUB_CONFIG_FD` names a descriptor, the document
-is what the hub wrote there, read once at start and then closed. Without that variable, the SDK
+(`monitor_hub_sdk::config::load`). When `MONITOR_HUB_CONFIG_FILE` names a file, the document is
+what the hub wrote there, read once at start and then deleted. Without that variable, the SDK
 builds the document from the variables below. In both cases the defaults come from the
 declaration, and the code has none of its own. `RawConfig` mirrors the declaration and refuses
 unknown keys: a document that does not fit it is refused with `the configuration document does
@@ -132,16 +136,19 @@ with the value. **A new setting is a new field in `settings.json` and in `RawCon
 `the_configuration_structure_matches_the_declaration` fails until the two agree.
 
 Under monitor-hub, set the variables on the hub with the `ANHANGUERA__` prefix
-(`ANHANGUERA__COURSES` and so on). The hub removes the prefix before it starts the monitor. The
-monitor never reads a `.env` file. `.env.example` lists every variable except `AVA_GRAPHQL_URL`,
-which only the tests set. The password is set by `AVA_PASSWORD` or `AVA_PASSWORD_FILE`, the
-database address by `DATABASE_URL` or `DATABASE_URL_FILE`, never both.
+(`ANHANGUERA__COURSES` and so on). The hub builds the document from them and hands it over in the
+file. The monitor never reads a `.env` file. `.env.example` lists every variable except
+`AVA_GRAPHQL_URL`, which only the tests set. The secrets come only from the document, or from
+`DATABASE_URL`, `AVA_USERNAME` and `AVA_PASSWORD` when there is none, and the monitor reads no
+secret from a file. To keep one in a file, set `ANHANGUERA__DATABASE_URL_FILE` or
+`ANHANGUERA__AVA_PASSWORD_FILE` on the hub: the hub reads the file and puts the value in the
+document.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `DATABASE_URL` / `DATABASE_URL_FILE` | required, secret | Postgres address with the role's password, connected without TLS. See below. |
+| `DATABASE_URL` | required, secret | Postgres address with the role's password, connected without TLS. See below. |
 | `AVA_USERNAME` | required, secret | The student's CPF. Dots, dashes and spaces are ignored; it must be 11 digits. |
-| `AVA_PASSWORD` / `AVA_PASSWORD_FILE` | exactly one, secret | The portal password. The file variant is not editable from the hub. |
+| `AVA_PASSWORD` | required, secret | The portal password. |
 | `COURSES` | required | Names of the courses to watch for coursework. Matching ignores case, accents and repeated whitespace. |
 | `CHECK_INTERVAL` | `1h` | How often to read the portal. At least `15m`. |
 | `PAYMENT_REMINDER_DAYS` | `7,3,1,0` | Days before the due date to remind, each from 0 to 60. |
@@ -195,11 +202,11 @@ works too). Put the host, port, user, password and database in the URL.
   writer lock: DATABASE_URL has no password: add the role's password to the URL`. The `probe`
   command prints the same text on stderr and exits 1.
 
-The hub also passes `PATH`, `TZ`, `TMPDIR` and `MONITOR_HUB_DATA_DIR`. The monitor ignores `TZ`
-and keeps all its state in Postgres.
+The hub also passes `TZ` and `MONITOR_HUB_DATA_DIR=/data`. The monitor ignores `TZ` and keeps all
+its state in Postgres, so `/data` stays empty.
 
-`anhanguera-monitor validate-settings` reads the document the way the start does (descriptor or
-environment). It reads no `_FILE` file, opens no database or portal connection and starts no log.
+`anhanguera-monitor validate-settings` reads the document the way the start does (file or
+environment). It opens no database or portal connection and starts no log.
 When it finds no other problem, it checks `database_url` with the start's rules, without
 connecting, and refuses an address the start would refuse, with the same text. It prints
 `{"problems":[{"path","message"}]}` and exits 0 when there are no problems, 1 when there are. No
@@ -207,8 +214,9 @@ answer carries a secret.
 
 ## Process contract
 
-- The hub starts `anhanguera-monitor monitor` with its cookie variable. Started any other way, the
-  binary prints the SDK's `NOT_LAUNCHED_BY_HUB` text on stderr and exits 1. `probe` and
+- The hub starts `anhanguera-monitor monitor`, the image's `ENTRYPOINT` and `CMD`, with its cookie
+  variable. Started any other way, the binary prints the SDK's `NOT_LAUNCHED_BY_HUB` text on
+  stderr and exits 1. `probe` and
   `validate-settings` are the two commands that run without the hub.
 - Stdout carries only the handshake line. Logs go to stderr as JSON lines.
 - Start-up takes the database writer lock, applies the migrations with `sea-orm-migration` on the
@@ -226,8 +234,8 @@ answer carries a secret.
   writer lock: ...`) or starts with `the database lock was lost: the lock's connection`. A
   configuration error prints every problem on one stderr line, each as `path: message` (or the
   message alone when it has no path), joined by `; `, and exits 1. The configuration is loaded and
-  the descriptor closed before the log, the runtime or any connection starts. The hub restarts the
-  monitor with a backoff.
+  the document file deleted before the log, the runtime or any connection starts. The hub
+  restarts the monitor with a backoff.
 - A query on the lock's connection every 0.5 s, with 30 s to answer, notices a lost lock (see
   Persistence). It reads `pg_locks` and checks that this connection still holds the lock. The
   reason after `the database lock was lost: ` is `the lock's connection failed: ...`, `the lock's
@@ -352,9 +360,11 @@ Settled ones are `PAID`, `CANCELLED`, `REFUNDED`, `WROTE_OFF` and `OVERPAID`.
   `seaql_migrations` cannot see that table, so the start takes the migrations as pending, tries to
   create it and fails with `permission denied for schema public`, which points at the wrong right.
   This happens when another role ran the first start: grant the rights.
-- A schema change is a new module in `src/migration/` and a new entry at the end of
-  `Migrator::migrations`. **Never edit a migration that already exists**: a database that has
-  recorded it never runs it again.
+- A schema change is a new module in `src/migration/`, a new entry at the end of
+  `Migrator::migrations`, and `data_version` in `monitor.json` raised by one in the same commit.
+  The hub refuses to roll back to an image with a lower `data_version` than one it has run, and
+  `data_version_counts_the_migrations` fails until the two agree. **Never edit a migration that
+  already exists**: a database that has recorded it never runs it again.
 - Start-up runs the migrations on the writer lock's connection, in one transaction that first
   checks that the connection still holds the lock. The monitor reads the pending migrations
   without creating `seaql_migrations`, and sends DDL only when one is pending, so a role with
@@ -436,18 +446,20 @@ The database layer adds these lines to the log. None carries the address or a pa
 ## The probe command
 
 `anhanguera-monitor probe` exists to compare what the portal really answers with
-`docs/site-api.md`, and it is the first live check of the queries in `queries/`. Run it inside the
-hub's container, with the monitor already started once:
+`docs/site-api.md`, and it is the first live check of the queries in `queries/`. Run the image by
+hand on the database's network, with the monitor already started once. `-e NAME` without a value
+copies the variable from the shell, so the secrets stay out of the command line:
 
 ```bash
-docker exec monitor-hub /opt/monitor-hub/monitors/anhanguera/anhanguera-monitor probe
+docker run --rm --network postgres -e DATABASE_URL -e AVA_USERNAME -e AVA_PASSWORD -e COURSES \
+  ghcr.io/itztas/anhanguera-monitor:<version> probe
 ```
 
-- It does not need the hub cookie. It builds the document from the variables only, never from
-  the hub's descriptor, with the monitor's settings and rules. When any variable whose name starts
-  with `ANHANGUERA__` is set, as inside the hub's container, it reads only the prefixed names, so
-  the hub's own `DATABASE_URL` never reaches it. With no such variable (a local run) it reads only
-  the plain names. It never reads credentials from arguments.
+- It does not need the hub cookie. It builds the document from the variables only, never from a
+  document file, with the monitor's settings and rules. When any variable whose name starts with
+  `ANHANGUERA__` is set, it reads only the prefixed names, so a `DATABASE_URL` meant for the hub
+  never reaches it. With no such variable it reads only the plain names. It never reads
+  credentials from arguments.
 - It reads the device id from the database (read-only, no migration, no writer lock). With no
   state row it stops with `start the monitor once first`. A `DATABASE_URL` the monitor refuses
   (see Configuration) stops it with the refusal's text on stderr and exit 1.

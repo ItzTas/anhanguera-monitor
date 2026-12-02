@@ -31,17 +31,21 @@ boleto payment often clears overnight). Everything else goes out as soon as a cy
 ## Configuration
 
 Every setting is declared in `settings.json`, with its default. The monitor reads its
-configuration as one JSON document. A hub that hands the document over writes it, at every start,
-on the descriptor named by `MONITOR_HUB_CONFIG_FD`. Without that descriptor, the monitor builds
-the same document from the variables below. Under monitor-hub, set them on the hub with the
-`ANHANGUERA__` prefix, for example `ANHANGUERA__COURSES`. The hub removes the prefix before it
-starts the monitor. `.env.example` lists every variable.
+configuration as one JSON document. The hub writes it, at every start, to the file named by
+`MONITOR_HUB_CONFIG_FILE`. Without that variable, the monitor builds the same document from the
+variables below. Under monitor-hub, set them on the hub with the `ANHANGUERA__` prefix, for example
+`ANHANGUERA__COURSES`, and the hub puts their values in the document. `.env.example` lists every
+variable.
+
+The monitor reads no secret from a file. To keep the database address or the password in one,
+set `ANHANGUERA__DATABASE_URL_FILE` or `ANHANGUERA__AVA_PASSWORD_FILE` on the hub instead of the
+plain variable. The hub reads the file and puts the value in the document.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `DATABASE_URL` / `DATABASE_URL_FILE` | required | Postgres address with the role's password, connected without TLS. |
+| `DATABASE_URL` | required | Postgres address with the role's password, connected without TLS. |
 | `AVA_USERNAME` | required | The student's CPF. Dots, dashes and spaces are ignored. |
-| `AVA_PASSWORD` / `AVA_PASSWORD_FILE` | one of them | The portal password. |
+| `AVA_PASSWORD` | required | The portal password. |
 | `COURSES` | required | Names of the courses to watch for coursework. Case and accents are ignored. |
 | `CHECK_INTERVAL` | `1h` | How often to read the portal. At least `15m`. |
 | `PAYMENT_REMINDER_DAYS` | `7,3,1,0` | Days before the due date to remind, each from 0 to 60. |
@@ -61,12 +65,14 @@ account.
 
 ## Running under monitor-hub
 
-The image holds `/monitor/monitor.json`, `/monitor/settings.json` and the binary, and the hub
-copies `/monitor/` to `/opt/monitor-hub/monitors/anhanguera/`. The monitor runs only when the hub
-starts it with `anhanguera-monitor monitor`. Started by hand, it prints the SDK's not-launched
-message and exits 1. When `MONITOR_HUB_CONFIG_FD` is set, the monitor reads the configuration
-document from that descriptor once, at start, and closes it. The hub's own deploy guide
-(`docs/deploy.md` in the monitor-hub repository) covers how the hub's image gets its monitors.
+The monitor needs a hub that speaks protocol version 1. The hub runs the image in a container of
+its own. The image holds `/monitor/monitor.json`, `/monitor/settings.json` and the binary. Its
+`ENTRYPOINT` is the binary and its `CMD` is `monitor`.
+Started by hand, it prints the SDK's not-launched message and exits 1. The monitor reads the
+configuration document from the file named by `MONITOR_HUB_CONFIG_FILE` once, at start, and
+deletes it. To install it, give the image, such as `ghcr.io/itztas/anhanguera-monitor:<version>`,
+to the hub's "Add a monitor" page. The hub's deploy guide (`docs/deploy.md` in the monitor-hub
+repository) has the steps.
 
 ```bash
 docker buildx build --platform linux/amd64,linux/arm64 -t anhanguera-monitor .
@@ -109,15 +115,17 @@ because the crate is not published.
 ## Checking what the portal answers
 
 `probe` runs every query once and prints only the shape of the answers, never a value, id, name or
-token. Start the monitor once first, then run it inside the hub's container:
+token. Start the monitor once first, then run the image by hand on the database's network.
+`-e NAME` without a value copies the variable from your shell, so the secrets stay out of the
+command line:
 
 ```bash
-docker exec monitor-hub /opt/monitor-hub/monitors/anhanguera/anhanguera-monitor probe
+docker run --rm --network postgres -e DATABASE_URL -e AVA_USERNAME -e AVA_PASSWORD -e COURSES \
+  ghcr.io/itztas/anhanguera-monitor:<version> probe
 ```
 
-Inside the container it reads the `ANHANGUERA__` variables set on the hub and ignores the hub's own
-`DATABASE_URL`. Run anywhere else, with no `ANHANGUERA__` variable set, it reads the plain names.
-It reads only variables, never the configuration document a hub hands to the monitor.
+It reads the plain names. When any `ANHANGUERA__` variable is set, it reads only the prefixed
+names instead. It reads only variables, never a configuration document file.
 
 It prints one JSON line with the shape and a verdict for each operation. It exits 0 when every
 verdict is `ok`, 2 when some are not, and 1 when it could not run. Compare the shapes with

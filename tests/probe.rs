@@ -140,7 +140,6 @@ async fn probe_reads_only_prefixed_variables_when_any_is_set() {
         "DATABASE_URL",
         "postgres://nobody@127.0.0.1:1/nowhere".to_owned(),
     ));
-    env.push(("DATABASE_URL_FILE", "/nonexistent/database-url".to_owned()));
     env.push(("AVA_PASSWORD", "wrong-password".to_owned()));
 
     let output = probe(env).await;

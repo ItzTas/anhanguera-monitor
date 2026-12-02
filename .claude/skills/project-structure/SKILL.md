@@ -22,14 +22,14 @@ Everything is in English: identifiers, files, SQL, logs and user-facing text.
 .
 ├── Cargo.toml                 # package anhanguera-monitor, edition 2024, lib + bin
 ├── Cargo.lock                 # committed; CI and the image build use --locked
-├── rust-toolchain.toml        # the SDK's channel at sdk-rust/v0.5.0, with rustfmt and clippy
-├── monitor.json               # the manifest the hub reads: name anhanguera, command anhanguera-monitor monitor
-├── settings.json              # the settings declaration (version 2); config.rs embeds it
+├── rust-toolchain.toml        # the SDK's channel at sdk-rust/v0.7.0, with rustfmt and clippy
+├── monitor.json               # the manifest the hub reads: name anhanguera, protocol_version 1, data_version
+├── settings.json              # the settings declaration (version 1); config.rs embeds it
 ├── src/
 │   ├── main.rs                # monitor, probe and validate-settings arguments, logging, runtime, exit code
 │   ├── lib.rs                 # module declarations only
 │   ├── app.rs                 # start-up: lock, migrations, first-read seq, state, portal client, serve
-│   ├── config.rs              # the configuration document through the SDK (descriptor or environment), the monitor's rules, Config
+│   ├── config.rs              # the configuration document through the SDK (file or environment), the monitor's rules, Config
 │   ├── secret.rs              # Secret: prints [redacted], zeroed on drop
 │   ├── timestamp.rs           # Clock
 │   ├── dates.rs               # local dates in AVA_TIMEZONE, portal date parsing, reminder instants, event-text dates
@@ -100,9 +100,10 @@ Everything is in English: identifiers, files, SQL, logs and user-facing text.
   `seaql_migrations` cannot see that table, so the start takes the migrations as pending, tries to
   create it and fails with `permission denied for schema public`, which points at the wrong right.
   This happens when another role ran the first start: grant the rights.
-- A schema change is a new module in `src/migration/` and a new entry at the end of
-  `Migrator::migrations`. **Never edit a migration that already exists**: a database that has
-  recorded it never runs it again.
+- A schema change is a new module in `src/migration/`, a new entry at the end of
+  `Migrator::migrations`, and `data_version` in `monitor.json` raised by one in the same commit.
+  `data_version_counts_the_migrations` fails until the two agree. **Never edit a migration that
+  already exists**: a database that has recorded it never runs it again.
 - Start-up runs the migrations on the writer lock's connection, in one transaction that first
   checks that the connection still holds the lock. The monitor reads the pending migrations
   without creating `seaql_migrations`, and sends DDL only when one is pending, so a role with
@@ -180,7 +181,7 @@ The database layer adds these lines to the log. None carries the address or a pa
 - A test that needs something outside the crate (Postgres, `sh`, the conformance command) prints a
   `skipping:` notice and returns when it is missing, and panics when `CI` is set and not empty.
 - A test that hands the binary a configuration document uses the testkit's
-  `command_with_document`, which puts it on descriptor 3 and needs `sh`.
+  `command_with_document`, which writes it to a file named by `MONITOR_HUB_CONFIG_FILE`.
 - No test talks to the real portal. Fixtures are fictitious.
 - `cargo fmt --check`, `cargo clippy --all-targets --all-features -- -D warnings` and
   `CI=1 cargo test` must pass.
@@ -207,5 +208,5 @@ The database layer adds these lines to the log. None carries the address or a pa
 - The image builds on the build machine's platform with `cargo zigbuild` for
   `x86_64-unknown-linux-musl` and `aarch64-unknown-linux-musl`. The final stage has only `COPY`
   instructions, so no emulation is needed. It carries `monitor.json`, `settings.json` and the
-  binary.
+  binary under `/monitor/`. The binary is the `ENTRYPOINT` and `CMD` is `["monitor"]`.
 - Never change the versions pinned in `.prototools`.

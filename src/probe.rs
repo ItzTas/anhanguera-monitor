@@ -346,8 +346,7 @@ fn load_config() -> Result<Config, String> {
             .collect();
         lines.join("\n")
     })?;
-    Config::from_document(&document, &|path| std::fs::read_to_string(path))
-        .map_err(|err| err.to_string())
+    Config::from_document(&document).map_err(|err| err.to_string())
 }
 
 fn refused_database(error: StoreError) -> String {

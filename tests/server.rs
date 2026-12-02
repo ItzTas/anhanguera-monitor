@@ -42,8 +42,7 @@ fn options() -> MonitorOptions {
     ]);
     let document = document_from_env(|name| environment.get(name).map(|v| OsString::from(*v)))
         .expect("a settings document");
-    let config = Config::from_document(&document, &|_| Err(std::io::Error::other("no files")))
-        .expect("a valid configuration");
+    let config = Config::from_document(&document).expect("a valid configuration");
     MonitorOptions::from_config(&config, MovableClock::starting_at(now()).clock())
 }
 

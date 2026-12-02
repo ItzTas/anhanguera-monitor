@@ -1,6 +1,5 @@
 use std::ffi::OsString;
 use std::fmt;
-use std::io;
 use std::str::FromStr;
 use std::time::Duration;
 
@@ -61,13 +60,9 @@ pub struct RawConfig {
     #[serde(default)]
     database_url: Option<String>,
     #[serde(default)]
-    database_url_file: Option<String>,
-    #[serde(default)]
     ava_username: Option<String>,
     #[serde(default)]
     ava_password: Option<String>,
-    #[serde(default)]
-    ava_password_file: Option<String>,
     #[serde(default)]
     courses: Vec<String>,
     #[serde(default)]
@@ -118,16 +113,11 @@ pub struct Config {
 impl Config {
     pub fn load() -> Result<Config, ConfigError> {
         let document = config::load(SETTINGS_JSON)?;
-        Config::from_document(&Value::Object(document), &|path| {
-            std::fs::read_to_string(path)
-        })
+        Config::from_document(&Value::Object(document))
     }
 
-    pub fn from_document(
-        document: &Value,
-        read_file: &dyn Fn(&str) -> io::Result<String>,
-    ) -> Result<Config, ConfigError> {
-        build(document, read_file).map_err(|problems| ConfigError { problems })
+    pub fn from_document(document: &Value) -> Result<Config, ConfigError> {
+        build(document).map_err(|problems| ConfigError { problems })
     }
 }
 
@@ -158,9 +148,7 @@ fn database_url_problems(document: &Value) -> Vec<Problem> {
 }
 
 fn validate(document: &Value) -> Vec<Problem> {
-    // The validator never touches the disk, so a file field reads as a placeholder.
-    let placeholder = |_: &str| Ok("x".to_owned());
-    build(document, &placeholder).err().unwrap_or_default()
+    build(document).err().unwrap_or_default()
 }
 
 pub fn document_from_env(lookup: impl Fn(&str) -> Option<OsString>) -> Result<Value, ConfigError> {
@@ -187,10 +175,7 @@ fn text_of(field: &Value, key: &str) -> String {
         .to_owned()
 }
 
-fn build(
-    document: &Value,
-    read_file: &dyn Fn(&str) -> io::Result<String>,
-) -> Result<Config, Vec<Problem>> {
+fn build(document: &Value) -> Result<Config, Vec<Problem>> {
     let type_problems = type_problems(document);
     if !type_problems.is_empty() {
         return Err(type_problems);
@@ -202,22 +187,8 @@ fn build(
         )]
     })?;
     let mut problems = Vec::new();
-    let database_url = secret_or_file(
-        "database_url",
-        &raw.database_url,
-        "database_url_file",
-        &raw.database_url_file,
-        read_file,
-        &mut problems,
-    );
-    let password = secret_or_file(
-        "ava_password",
-        &raw.ava_password,
-        "ava_password_file",
-        &raw.ava_password_file,
-        read_file,
-        &mut problems,
-    );
+    let database_url = secret("database_url", &raw.database_url, &mut problems);
+    let password = secret("ava_password", &raw.ava_password, &mut problems);
     let username = username(&raw.ava_username, &mut problems);
     if raw.courses.is_empty() {
         problems.push(Problem::new("courses", "at least one course is required"));
@@ -406,49 +377,9 @@ fn required<T>(path: &str, value: Option<T>, problems: &mut Vec<Problem>) -> Opt
     value
 }
 
-fn secret_or_file(
-    path: &str,
-    value: &Option<String>,
-    file_path: &str,
-    file: &Option<String>,
-    read_file: &dyn Fn(&str) -> io::Result<String>,
-    problems: &mut Vec<Problem>,
-) -> Option<Secret> {
+fn secret(path: &str, value: &Option<String>, problems: &mut Vec<Problem>) -> Option<Secret> {
     let value = value.as_deref().filter(|v| !v.is_empty());
-    let file = file.as_deref().filter(|f| !f.is_empty());
-    let (value, file) = match (value, file) {
-        (Some(_), Some(_)) => {
-            problems.push(Problem::new(
-                path,
-                format!("set {path} or {file_path}, not both"),
-            ));
-            return None;
-        }
-        (None, None) => {
-            problems.push(Problem::new(
-                path,
-                format!("{path} or {file_path} is required"),
-            ));
-            return None;
-        }
-        pair => pair,
-    };
-    if let Some(value) = value {
-        return Some(Secret::new(value.to_owned()));
-    }
-    let content = match file.map(read_file) {
-        Some(Ok(content)) => content,
-        _ => {
-            problems.push(Problem::new(file_path, "the file cannot be read"));
-            return None;
-        }
-    };
-    let content = content.strip_suffix('\n').unwrap_or(&content);
-    if content.is_empty() {
-        problems.push(Problem::new(file_path, "the file is empty"));
-        return None;
-    }
-    Some(Secret::new(content.to_owned()))
+    required(path, value, problems).map(|value| Secret::new(value.to_owned()))
 }
 
 fn username(value: &Option<String>, problems: &mut Vec<Problem>) -> Option<Secret> {
@@ -635,8 +566,7 @@ mod tests {
             .map(|(k, v)| (k.as_str(), v.as_str()))
             .collect();
         let document = document(&borrowed)?;
-        Config::from_document(&document, &|_| Ok("file-content\n".to_owned()))
-            .map_err(|err| err.problems)
+        Config::from_document(&document).map_err(|err| err.problems)
     }
 
     fn problems_of(pairs: &[(String, String)]) -> Vec<Problem> {
@@ -701,7 +631,7 @@ mod tests {
     #[test]
     fn every_problem_is_reported_at_once_with_paths() {
         let problems = document(&[])
-            .and_then(|d| Config::from_document(&d, &|_| Ok(String::new())).map_err(|e| e.problems))
+            .and_then(|d| Config::from_document(&d).map_err(|e| e.problems))
             .err()
             .unwrap_or_default();
 
@@ -709,19 +639,6 @@ mod tests {
             paths(&problems),
             vec!["database_url", "ava_password", "ava_username", "courses"]
         );
-    }
-
-    #[test]
-    fn password_and_password_file_are_exclusive() {
-        let problems = problems_of(&with(&[("AVA_PASSWORD_FILE", "/run/secret")]));
-        assert_eq!(paths(&problems), vec!["ava_password"]);
-
-        let from_file = load(&with(&[
-            ("AVA_PASSWORD", ""),
-            ("AVA_PASSWORD_FILE", "/run/secret"),
-        ]))
-        .expect("valid configuration");
-        assert_eq!(from_file.password.reveal(), "file-content");
     }
 
     #[test]
@@ -797,8 +714,6 @@ mod tests {
         );
 
         let mut document = full_document();
-        document.remove("database_url_file");
-        document.remove("ava_password_file");
         document.insert("log_level".to_owned(), Value::from("INFO"));
         assert_eq!(
             paths(&validate(&Value::Object(document))),
@@ -846,10 +761,8 @@ mod tests {
     fn valid_value(name: &str) -> Value {
         let values = [
             ("database_url", Value::from("postgres://x")),
-            ("database_url_file", Value::from("/run/db")),
             ("ava_username", Value::from("12345678909")),
             ("ava_password", Value::from("x")),
-            ("ava_password_file", Value::from("/run/pw")),
             ("courses", Value::from(vec!["A"])),
             ("check_interval", Value::from("1h")),
             ("payment_reminder_days", Value::from(vec![7, 3])),
@@ -888,11 +801,7 @@ mod tests {
 
         assert!(full_document().values().all(|v| !v.is_null()));
         assert!(serde_json::from_value::<RawConfig>(document.clone()).is_ok());
-
-        let mut exclusive = full_document();
-        exclusive.remove("database_url_file");
-        exclusive.remove("ava_password_file");
-        assert!(Config::from_document(&Value::Object(exclusive), &|_| Ok(String::new())).is_ok());
+        assert!(Config::from_document(&document).is_ok());
     }
 
     #[test]
@@ -905,8 +814,6 @@ mod tests {
         ];
         for (name, value) in cases {
             let mut document = full_document();
-            document.remove("database_url_file");
-            document.remove("ava_password_file");
             document.insert(name.to_owned(), value);
 
             let problems = validate(&Value::Object(document));
@@ -935,9 +842,7 @@ mod tests {
         let secrets = [
             ("AVA_PASSWORD", "ava_password"),
             ("DATABASE_URL", "database_url"),
-            ("DATABASE_URL_FILE", "database_url_file"),
             ("AVA_USERNAME", "ava_username"),
-            ("AVA_PASSWORD_FILE", "ava_password_file"),
         ];
         for (name, path) in secrets {
             let problems = document_with_bytes(name, b"a\xffb").expect_err("a problem");
@@ -948,16 +853,13 @@ mod tests {
         }
 
         let document = document_with_bytes("COURSES", b"Dire\xffito").expect("a document");
-        let config =
-            Config::from_document(&document, &|_| Ok(String::new())).expect("valid configuration");
+        let config = Config::from_document(&document).expect("valid configuration");
         assert_eq!(config.courses, vec!["Dire\u{fffd}ito"]);
     }
 
     #[test]
     fn a_document_that_does_not_match_is_one_fixed_general_problem() {
         let mut document = full_document();
-        document.remove("database_url_file");
-        document.remove("ava_password_file");
         document.insert("leaky_field".to_owned(), Value::from(1));
 
         let problems = validate(&Value::Object(document));
@@ -979,11 +881,9 @@ mod tests {
             "calendar_categories",
         ] {
             let mut document = full_document();
-            document.remove("database_url_file");
-            document.remove("ava_password_file");
             document.remove(name);
 
-            let problems = Config::from_document(&Value::Object(document), &|_| Ok(String::new()))
+            let problems = Config::from_document(&Value::Object(document))
                 .err()
                 .map(|err| err.problems);
 
@@ -992,10 +892,10 @@ mod tests {
     }
 
     #[test]
-    fn the_declaration_is_version_2_and_well_formed() {
+    fn the_declaration_is_version_1_and_well_formed() {
         let declaration = settings::parse(SETTINGS_JSON.as_bytes()).expect("a valid declaration");
 
-        assert_eq!(declaration.settings_version, 2);
+        assert_eq!(declaration.settings_version, 1);
         for field in &declaration.fields {
             assert_eq!(
                 field.env,
@@ -1031,7 +931,7 @@ mod tests {
     }
 
     #[test]
-    fn the_declaration_keeps_secrets_and_files_out_of_the_page() {
+    fn the_declaration_keeps_secrets_out_of_the_page() {
         let declaration = settings::parse(SETTINGS_JSON.as_bytes()).expect("a valid declaration");
         let names = |keep: fn(&Field) -> bool| -> BTreeSet<&str> {
             declaration
@@ -1044,17 +944,11 @@ mod tests {
 
         assert_eq!(
             names(|field| field.secret),
-            BTreeSet::from([
-                "ava_password",
-                "ava_password_file",
-                "ava_username",
-                "database_url",
-                "database_url_file",
-            ])
+            BTreeSet::from(["ava_password", "ava_username", "database_url"])
         );
         assert_eq!(
             names(|field| !field.is_editable()),
-            BTreeSet::from(["ava_graphql_url", "ava_password_file", "database_url_file"])
+            BTreeSet::from(["ava_graphql_url"])
         );
         assert!(
             declaration
@@ -1065,7 +959,7 @@ mod tests {
         );
         assert_eq!(
             names(|field| field.required),
-            BTreeSet::from(["ava_username", "courses"])
+            BTreeSet::from(["ava_password", "ava_username", "courses", "database_url"])
         );
     }
 }

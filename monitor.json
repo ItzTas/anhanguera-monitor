@@ -1,1 +1,1 @@
-{ "protocol_version": 2, "name": "anhanguera", "command": ["anhanguera-monitor", "monitor"] }
+{ "protocol_version": 1, "name": "anhanguera", "data_version": 1 }

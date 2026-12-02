@@ -11,7 +11,7 @@ use monitor_hub_sdk::settings::{VALIDATE_SETTINGS_ARG, VALIDATE_SETTINGS_LIMIT};
 use monitor_hub_sdk::{MAGIC_COOKIE_KEY, MAGIC_COOKIE_VALUE};
 use monitor_hub_sdk_testkit::settings::{assert_no_drift, check, command_with_document};
 use serde_json::{Value, json};
-use support::process::{Exited, require_sh, run_limited};
+use support::process::{Exited, run_limited};
 
 const BASE: [(&str, &str); 4] = [
     ("DATABASE_URL", "postgres://anhanguera:x@db/anhanguera"),
@@ -76,8 +76,8 @@ fn validate_settings_answers_with_paths() {
         exited.stdout,
         concat!(
             r#"{"problems":["#,
-            r#"{"path":"database_url","message":"database_url or database_url_file is required"},"#,
-            r#"{"path":"ava_password","message":"ava_password or ava_password_file is required"},"#,
+            r#"{"path":"database_url","message":"is required"},"#,
+            r#"{"path":"ava_password","message":"is required"},"#,
             r#"{"path":"ava_username","message":"is required"},"#,
             r#"{"path":"courses","message":"at least one course is required"}"#,
             "]}\n"
@@ -93,20 +93,6 @@ fn validate_settings_accepts_a_valid_environment() {
 
     assert_eq!(exited.status.code(), Some(0));
     assert_eq!(answer(&exited), serde_json::json!({"problems": []}));
-}
-
-#[test]
-fn validate_settings_reads_no_file() {
-    let mut environment: Vec<(&str, &str)> = BASE
-        .into_iter()
-        .filter(|(name, _)| *name != "AVA_PASSWORD")
-        .collect();
-    environment.push(("AVA_PASSWORD_FILE", "/nonexistent/anhanguera-password"));
-
-    let exited = run(&environment);
-
-    assert_eq!(exited.stdout, "{\"problems\":[]}\n");
-    assert_eq!(exited.status.code(), Some(0));
 }
 
 #[test]
@@ -187,10 +173,7 @@ fn validate_settings_refuses_a_log_level_outside_its_choices() {
 }
 
 #[test]
-fn validate_settings_reads_the_document_on_descriptor_3() {
-    if !require_sh() {
-        return;
-    }
+fn validate_settings_reads_the_document_from_its_file() {
     let document = json!({
         "database_url": "postgres://x",
         "ava_username": "1234",
@@ -214,9 +197,6 @@ fn validate_settings_reads_the_document_on_descriptor_3() {
 
 #[test]
 fn the_document_wins_over_the_environment() {
-    if !require_sh() {
-        return;
-    }
     let document = json!({
         "database_url": "postgres://anhanguera:x@db/anhanguera",
         "ava_username": "12345678909",
@@ -231,6 +211,30 @@ fn the_document_wins_over_the_environment() {
 
     assert_eq!(exited.stdout, "{\"problems\":[]}\n");
     assert_eq!(exited.status.code(), Some(0));
+}
+
+#[test]
+fn the_secrets_come_from_the_document() {
+    let document = json!({"ava_username": "12345678909", "courses": ["A"]});
+
+    let exited = validate_document(
+        &document,
+        &[
+            ("DATABASE_URL", "postgres://anhanguera:x@db/anhanguera"),
+            ("AVA_PASSWORD", "x"),
+        ],
+    );
+
+    assert_eq!(
+        exited.stdout,
+        concat!(
+            r#"{"problems":["#,
+            r#"{"path":"database_url","message":"is required"},"#,
+            r#"{"path":"ava_password","message":"is required"}"#,
+            "]}\n"
+        )
+    );
+    assert_eq!(exited.status.code(), Some(1));
 }
 
 fn assert_answers_at_once_without_problems(started: Instant, exited: &Exited) {
@@ -251,9 +255,6 @@ fn assert_never_reached(listener: &TcpListener) {
 
 #[test]
 fn validate_settings_neither_logs_in_nor_reaches_the_database() {
-    if !require_sh() {
-        return;
-    }
     let postgres = TcpListener::bind("127.0.0.1:0").expect("bind in place of Postgres");
     let portal = TcpListener::bind("127.0.0.1:0").expect("bind in place of the portal");
     let database_url = format!(
@@ -295,12 +296,8 @@ fn validate_settings_neither_logs_in_nor_reaches_the_database() {
 
 #[test]
 fn validate_settings_never_prints_a_secret() {
-    if !require_sh() {
-        return;
-    }
     let expected = concat!(
         r#"{"problems":["#,
-        r#"{"path":"ava_password","message":"set ava_password or ava_password_file, not both"},"#,
         r#"{"path":"ava_username","message":"must have 11 digits once dots, dashes and spaces are dropped"}"#,
         "]}\n"
     );
@@ -311,14 +308,12 @@ fn validate_settings_never_prints_a_secret() {
         ),
         ("AVA_USERNAME", "abc-s3cr3t-marker"),
         ("AVA_PASSWORD", "s3cr3t-marker"),
-        ("AVA_PASSWORD_FILE", "/run/s3cr3t-marker"),
         ("COURSES", "A"),
     ];
     let document = json!({
         "database_url": "postgres://anhanguera:s3cr3t-marker@127.0.0.1:9/anhanguera",
         "ava_username": "abc-s3cr3t-marker",
         "ava_password": "s3cr3t-marker",
-        "ava_password_file": "/run/s3cr3t-marker",
         "courses": ["A"],
     });
 
@@ -378,9 +373,6 @@ fn a_database_address_the_start_refuses_is_refused() {
     );
     assert_eq!(exited.status.code(), Some(1));
 
-    if !require_sh() {
-        return;
-    }
     let document = json!({
         "database_url": "postgres://anhanguera@db/anhanguera",
         "ava_username": "12345678909",
@@ -409,23 +401,4 @@ fn the_configuration_structure_matches_the_declaration() {
     assert_no_drift::<anhanguera_monitor::config::RawConfig>(
         anhanguera_monitor::config::SETTINGS_JSON,
     );
-}
-
-#[test]
-fn an_empty_database_url_beside_its_file_is_not_checked_as_an_address() {
-    if !require_sh() {
-        return;
-    }
-    let document = json!({
-        "database_url": "",
-        "database_url_file": "/run/db",
-        "ava_username": "12345678909",
-        "ava_password": "x",
-        "courses": ["A"],
-    });
-
-    let exited = validate_document(&document, &[]);
-
-    assert_eq!(exited.stdout, "{\"problems\":[]}\n");
-    assert_eq!(exited.status.code(), Some(0));
 }

@@ -25,7 +25,7 @@ pub struct RunningMonitor {
     pub socket: PathBuf,
     stdout: Receiver<String>,
     stderr: Receiver<String>,
-    // The document's file must outlive the shell that opens it on descriptor 3.
+    // The document's file must exist until the monitor reads it.
     _document: Option<DocumentCommand>,
 }
 
@@ -303,7 +303,7 @@ fn read_all(pipe: impl Read + Send + 'static) -> Receiver<String> {
 
 fn handshake_socket(line: &str) -> Option<PathBuf> {
     let fields: Vec<&str> = line.trim().split('|').collect();
-    let ["1", "2", "unix", socket, "grpc"] = fields[..] else {
+    let ["1", "1", "unix", socket, "grpc"] = fields[..] else {
         return None;
     };
     Some(PathBuf::from(socket))

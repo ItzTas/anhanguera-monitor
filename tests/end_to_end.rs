@@ -141,7 +141,7 @@ async fn an_open_invoice_reaches_the_hub_through_watch_and_events() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_document_on_descriptor_3_starts_the_monitor_with_one_portal_login() {
+async fn a_document_file_starts_the_monitor_with_one_portal_login() {
     if !require_sh() {
         return;
     }

@@ -58,3 +58,4 @@ USER 65532:65532
 HEALTHCHECK NONE
 
 ENTRYPOINT ["/monitor/anhanguera-monitor"]
+CMD ["monitor"]
