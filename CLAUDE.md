@@ -8,7 +8,7 @@ A monitor-hub monitor. It reads a student's account on the Anhanguera student po
 records events: an invoice to pay, a payment about to fall due, coursework about to close, and an
 urgent event whenever it cannot read the portal. The hub reads those events and sends the
 notifications. The monitor is written in Rust on the monitor-hub SDK (`monitor-hub-sdk`, git tag
-`sdk-rust/v0.7.0`) and speaks the hub's protocol version 1.
+`sdk-rust/v0.7.1`) and speaks the hub's protocol version 1.
 
 Payments come first. Coursework follows, for the courses named in `COURSES`. The academic
 calendar is a safety net. When the monitor cannot read the portal it says so: a page it could not
@@ -89,7 +89,7 @@ skipping.
   go to the first schema on the search path.
 - `sh` with `kill` for the tests that start the binary and signal it.
 - The conformance command for `tests/conformance.rs`: the binary named by `MONITOR_CONFORMANCE`,
-  or else `go install` of `monitor-conformance` at the SDK's Go tag `sdk-go/v0.9.0`, cached under
+  or else `go install` of `monitor-conformance` at the SDK's Go tag `sdk-go/v0.9.1`, cached under
   `~/.cache/monitor-hub/monitor-conformance/`. It fails a monitor whose `Watch` answers
   `UNIMPLEMENTED`. The test passes `monitor_dir`, so the command also checks `settings.json` and
   runs `validate-settings` with an empty environment.
@@ -107,7 +107,7 @@ start the monitor. Run them with a short one (`TMPDIR=/tmp`). Under the hub the 
 directory `PLUGIN_UNIX_SOCKET_DIR` names, under `/run/monitor-hub`.
 
 CI (`.github/workflows/docker.yml`) runs `cargo fmt --check`, clippy and `cargo test --locked`
-against a `postgres:18-alpine` service, with Go 1.27.4 for the conformance command. On a push to
+against a `postgres:18-alpine` service, with Go 1.27.2 for the conformance command. On a push to
 `main` the `release` job then computes the next version from the Conventional Commits since the last
 `v*` tag (`mathieudutour/github-tag-action`): `feat` is minor; `fix`, `perf`, `chore`, `refactor` and
 `build` are patch; a breaking `feat!`, `fix!` or `perf!` (or a `BREAKING CHANGE:` footer on those

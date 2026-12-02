@@ -44,12 +44,12 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version: 1.27.4
+          go-version: 1.27.2
           cache: false
 
       - name: Install the conformance command
         run: |
-          GOBIN="$RUNNER_TEMP/bin" go install github.com/ItzTas/monitor-hub/sdk-go/cmd/monitor-conformance@v0.9.0
+          GOBIN="$RUNNER_TEMP/bin" go install github.com/ItzTas/monitor-hub/sdk-go/cmd/monitor-conformance@v0.9.1
           echo "MONITOR_CONFORMANCE=$RUNNER_TEMP/bin/monitor-conformance" >> "$GITHUB_ENV"
 
       - uses: Swatinem/rust-cache@v2.9.3
