@@ -33,13 +33,10 @@ boleto payment often clears overnight). Everything else goes out as soon as a cy
 Every setting is declared in `settings.json`, with its default. The monitor reads its
 configuration as one JSON document. The hub writes it, at every start, to the file named by
 `MONITOR_HUB_CONFIG_FILE`. Without that variable, the monitor builds the same document from the
-variables below. Under monitor-hub, set them on the hub with the `ANHANGUERA__` prefix, for example
-`ANHANGUERA__COURSES`, and the hub puts their values in the document. `.env.example` lists every
-variable.
+variables below. Under monitor-hub, set them on the monitor's page on the hub, which puts their values in the
+document. `.env.example` lists every variable.
 
-The monitor reads no secret from a file. To keep the database address or the password in one,
-set `ANHANGUERA__DATABASE_URL_FILE` or `ANHANGUERA__AVA_PASSWORD_FILE` on the hub instead of the
-plain variable. The hub reads the file and puts the value in the document.
+The monitor reads no secret from a file.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -124,8 +121,7 @@ docker run --rm --network postgres -e DATABASE_URL -e AVA_USERNAME -e AVA_PASSWO
   ghcr.io/itztas/anhanguera-monitor:<version> probe
 ```
 
-It reads the plain names. When any `ANHANGUERA__` variable is set, it reads only the prefixed
-names instead. It reads only variables, never a configuration document file.
+It reads the plain names. It reads only variables, never a configuration document file.
 
 It prints one JSON line with the shape and a verdict for each operation. It exits 0 when every
 verdict is `ok`, 2 when some are not, and 1 when it could not run. Compare the shapes with

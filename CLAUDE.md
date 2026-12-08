@@ -8,7 +8,7 @@ A monitor-hub monitor. It reads a student's account on the Anhanguera student po
 records events: an invoice to pay, a payment about to fall due, coursework about to close, and an
 urgent event whenever it cannot read the portal. The hub reads those events and sends the
 notifications. The monitor is written in Rust on the monitor-hub SDK (`monitor-hub-sdk`, git tag
-`sdk-rust/v0.7.1`) and speaks the hub's protocol version 1.
+`sdk-rust/v0.10.2`) and speaks the hub's protocol version 1.
 
 Payments come first. Coursework follows, for the courses named in `COURSES`. The academic
 calendar is a safety net. When the monitor cannot read the portal it says so: a page it could not
@@ -135,14 +135,11 @@ not match settings.json`, and a value of the wrong type with `must be <type>` at
 with the value. **A new setting is a new field in `settings.json` and in `RawConfig`**, and
 `the_configuration_structure_matches_the_declaration` fails until the two agree.
 
-Under monitor-hub, set the variables on the hub with the `ANHANGUERA__` prefix
-(`ANHANGUERA__COURSES` and so on). The hub builds the document from them and hands it over in the
-file. The monitor never reads a `.env` file. `.env.example` lists every variable except
+Under monitor-hub, the settings come only from the monitor's page on the hub, which writes the
+document. The monitor never reads a `.env` file. `.env.example` lists every variable except
 `AVA_GRAPHQL_URL`, which only the tests set. The secrets come only from the document, or from
 `DATABASE_URL`, `AVA_USERNAME` and `AVA_PASSWORD` when there is none, and the monitor reads no
-secret from a file. To keep one in a file, set `ANHANGUERA__DATABASE_URL_FILE` or
-`ANHANGUERA__AVA_PASSWORD_FILE` on the hub: the hub reads the file and puts the value in the
-document.
+secret from a file.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -184,7 +181,7 @@ works too). Put the host, port, user, password and database in the URL.
   trusts the role still needs a password in the URL, and Postgres ignores it.
 - Whatever else the URL leaves out, sqlx takes from the `PG*` variables (`PGPORT`, `PGUSER`,
   `PGDATABASE`, `PGOPTIONS`, `PGSSLMODE` and the rest), then the user from the system account.
-  Under the hub the `PG*` variables only arrive when set as `ANHANGUERA__PG*`.
+  Under the hub the monitor gets no `PG*` variables.
 - The monitor connects without TLS. `sslmode=disable`, `allow` and `prefer` connect in plain text.
   `require`, `verify-ca` and `verify-full` fail at once, with sqlx's message that it was built
   without TLS support.
@@ -456,10 +453,8 @@ docker run --rm --network postgres -e DATABASE_URL -e AVA_USERNAME -e AVA_PASSWO
 ```
 
 - It does not need the hub cookie. It builds the document from the variables only, never from a
-  document file, with the monitor's settings and rules. When any variable whose name starts with
-  `ANHANGUERA__` is set, it reads only the prefixed names, so a `DATABASE_URL` meant for the hub
-  never reaches it. With no such variable it reads only the plain names. It never reads
-  credentials from arguments.
+  document file, with the monitor's settings and rules. It reads only the plain
+  variable names. It never reads credentials from arguments.
 - It reads the device id from the database (read-only, no migration, no writer lock). With no
   state row it stops with `start the monitor once first`. A `DATABASE_URL` the monitor refuses
   (see Configuration) stops it with the refusal's text on stderr and exit 1.
