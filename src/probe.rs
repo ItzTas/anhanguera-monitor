@@ -31,7 +31,6 @@ const ENUM_KEYS: [&str; 6] = [
 ];
 const DATE_PREFIXES: [&str; 2] = ["dddd-dd-dd", "dd/dd/dddd"];
 const OK: &str = "ok";
-const ENV_PREFIX: &str = "ANHANGUERA__";
 const NO_STATE: &str = "start the monitor once first";
 const NO_DATABASE: &str = "cannot reach the database";
 
@@ -328,13 +327,7 @@ fn operations(calls: Vec<Call>) -> Map<String, Value> {
 }
 
 fn environment_lookup() -> impl Fn(&str) -> Option<OsString> {
-    let under_hub = std::env::vars_os()
-        .any(|(name, _)| name.as_encoded_bytes().starts_with(ENV_PREFIX.as_bytes()));
-    let prefix = match under_hub {
-        true => ENV_PREFIX,
-        false => "",
-    };
-    move |name| std::env::var_os(format!("{prefix}{name}")).filter(|value| !value.is_empty())
+    |name| std::env::var_os(name).filter(|value| !value.is_empty())
 }
 
 fn load_config() -> Result<Config, String> {

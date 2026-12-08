@@ -53,14 +53,11 @@ async fn probe(env: Vec<(&'static str, String)>) -> Output {
 
 fn probe_env(database_url: &str, graphql_url: &str) -> Vec<(&'static str, String)> {
     [
-        ("ANHANGUERA__AVA_USERNAME", "12345678909"),
-        ("ANHANGUERA__AVA_PASSWORD", "test-password"),
-        (
-            "ANHANGUERA__COURSES",
-            "Analise e desenvolvimento de sistemas",
-        ),
-        ("ANHANGUERA__DATABASE_URL", database_url),
-        ("ANHANGUERA__AVA_GRAPHQL_URL", graphql_url),
+        ("AVA_USERNAME", "12345678909"),
+        ("AVA_PASSWORD", "test-password"),
+        ("COURSES", "Analise e desenvolvimento de sistemas"),
+        ("DATABASE_URL", database_url),
+        ("AVA_GRAPHQL_URL", graphql_url),
     ]
     .into_iter()
     .map(|(name, value)| (name, value.to_owned()))
@@ -68,7 +65,7 @@ fn probe_env(database_url: &str, graphql_url: &str) -> Vec<(&'static str, String
 }
 
 #[tokio::test]
-async fn probe_prints_shapes_with_prefixed_variables() {
+async fn probe_prints_shapes() {
     let Some(db) = migrated_database().await else {
         return;
     };
@@ -122,55 +119,6 @@ async fn probe_prints_shapes_with_prefixed_variables() {
             {"days": 3, "learned": false},
         ])
     );
-}
-
-#[tokio::test]
-async fn probe_reads_only_prefixed_variables_when_any_is_set() {
-    let Some(db) = migrated_database().await else {
-        return;
-    };
-    Store::new(&db.url)
-        .expect("open the store")
-        .initialize(new_device_id(), Utc::now())
-        .await
-        .expect("initialize the state");
-    let ava = FakeAva::start().await;
-    let mut env = probe_env(&db.url, &ava.url());
-    env.push((
-        "DATABASE_URL",
-        "postgres://nobody@127.0.0.1:1/nowhere".to_owned(),
-    ));
-    env.push(("AVA_PASSWORD", "wrong-password".to_owned()));
-
-    let output = probe(env).await;
-
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert_eq!(output.status.code(), Some(0), "stderr: {stderr}");
-    let document: Value = serde_json::from_slice(&output.stdout).expect("stdout is JSON");
-    assert_eq!(document["operations"]["Invoices"]["verdict"], "ok");
-}
-
-#[tokio::test]
-async fn probe_reads_unprefixed_variables_when_no_prefixed_one_is_set() {
-    let Some(db) = migrated_database().await else {
-        return;
-    };
-    Store::new(&db.url)
-        .expect("open the store")
-        .initialize(new_device_id(), Utc::now())
-        .await
-        .expect("initialize the state");
-    let ava = FakeAva::start().await;
-    let env = probe_env(&db.url, &ava.url())
-        .into_iter()
-        .map(|(name, value)| (name.trim_start_matches("ANHANGUERA__"), value))
-        .collect();
-
-    let output = probe(env).await;
-
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert_eq!(output.status.code(), Some(0), "stderr: {stderr}");
-    assert!(!ava.requests().is_empty());
 }
 
 #[tokio::test]
@@ -228,7 +176,7 @@ async fn probe_exits_1_when_the_portal_rejects_the_login() {
         .expect("initialize the state");
     let ava = FakeAva::start().await;
     let mut env = probe_env(&db.url, &ava.url());
-    env.push(("ANHANGUERA__AVA_PASSWORD", "wrong-password".to_owned()));
+    env.push(("AVA_PASSWORD", "wrong-password".to_owned()));
 
     let output = probe(env).await;
 
