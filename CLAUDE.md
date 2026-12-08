@@ -65,7 +65,7 @@ cargo clippy --all-targets --all-features -- -D warnings
 make check                    # fmt + clippy + test
 make up                       # docker compose up -d: development Postgres on 127.0.0.1:5432
 make down
-docker buildx build --platform linux/amd64,linux/arm64 .
+MONITOR_HUB_TOKEN=$(gh auth token) docker buildx build --secret id=monitor_hub_token,env=MONITOR_HUB_TOKEN --platform linux/amd64,linux/arm64 .
 git config core.hooksPath .githooks   # once per clone
 ```
 

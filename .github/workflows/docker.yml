@@ -34,10 +34,17 @@ jobs:
           --health-retries 20
     env:
       TEST_DATABASE_URL: postgres://anhanguera_monitor:anhanguera_monitor@localhost:5432/anhanguera_monitor?sslmode=disable
+      GOPRIVATE: github.com/ItzTas/monitor-hub
+      CARGO_NET_GIT_FETCH_WITH_CLI: "true"
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+
+      - name: Give git access to monitor-hub
+        env:
+          MONITOR_HUB_TOKEN: ${{ secrets.MONITOR_HUB_TOKEN }}
+        run: git config --global url."https://x-access-token:${MONITOR_HUB_TOKEN}@github.com/ItzTas/monitor-hub".insteadOf https://github.com/ItzTas/monitor-hub
 
       - name: Install the Rust toolchain
         run: rustup toolchain install
@@ -136,3 +143,5 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+          secrets: |
+            monitor_hub_token=${{ secrets.MONITOR_HUB_TOKEN }}

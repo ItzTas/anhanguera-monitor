@@ -72,7 +72,7 @@ to the hub's "Add a monitor" page. The hub's deploy guide (`docs/deploy.md` in t
 repository) has the steps.
 
 ```bash
-docker buildx build --platform linux/amd64,linux/arm64 -t anhanguera-monitor .
+MONITOR_HUB_TOKEN=$(gh auth token) docker buildx build --secret id=monitor_hub_token,env=MONITOR_HUB_TOKEN --platform linux/amd64,linux/arm64 -t anhanguera-monitor .
 ```
 
 It keeps its state in Postgres, so give it its own database. It takes a lock on that database, so a

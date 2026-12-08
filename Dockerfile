@@ -31,7 +31,13 @@ COPY rust-toolchain.toml ./
 RUN rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
 
 COPY Cargo.toml Cargo.lock ./
-RUN mkdir src && touch src/lib.rs && cargo fetch --locked
+RUN --mount=type=secret,id=monitor_hub_token,required=true \
+    mkdir src && touch src/lib.rs \
+    && GIT_CONFIG_COUNT=1 \
+      GIT_CONFIG_KEY_0="url.https://x-access-token:$(cat /run/secrets/monitor_hub_token)@github.com/ItzTas/monitor-hub.insteadOf" \
+      GIT_CONFIG_VALUE_0=https://github.com/ItzTas/monitor-hub \
+      CARGO_NET_GIT_FETCH_WITH_CLI=true \
+      cargo fetch --locked
 
 COPY src src
 COPY settings.json ./
