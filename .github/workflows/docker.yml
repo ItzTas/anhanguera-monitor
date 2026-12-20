@@ -70,6 +70,10 @@ jobs:
       - name: cargo test
         run: cargo test --locked
 
+      - name: Remove the private monitor-hub source before the cache is saved
+        if: always()
+        run: rm -rf ~/.cargo/git/db/monitor-hub-* ~/.cargo/git/checkouts/monitor-hub-*
+
   release:
     name: Tag the release
     needs: test
@@ -142,6 +146,6 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-to: type=gha,mode=min
           secrets: |
             monitor_hub_token=${{ secrets.MONITOR_HUB_TOKEN }}
