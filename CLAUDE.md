@@ -8,7 +8,7 @@ A monitor-hub monitor. It reads a student's account on the Anhanguera student po
 records events: an invoice to pay, a payment about to fall due, coursework about to close, and an
 urgent event whenever it cannot read the portal. The hub reads those events and sends the
 notifications. The monitor is written in Rust on the monitor-hub SDK (`monitor-hub-sdk`, git tag
-`sdk-rust/v0.10.2`) and speaks the hub's protocol version 1.
+`sdk-rust/v0.12.2`) and speaks the hub's protocol version 1.
 
 Payments come first. Coursework follows, for the courses named in `COURSES`. The academic
 calendar is a safety net. When the monitor cannot read the portal it says so: a page it could not
@@ -89,7 +89,7 @@ skipping.
   go to the first schema on the search path.
 - `sh` with `kill` for the tests that start the binary and signal it.
 - The conformance command for `tests/conformance.rs`: the binary named by `MONITOR_CONFORMANCE`,
-  or else `go install` of `monitor-conformance` at the SDK's Go tag `sdk-go/v0.9.1`, cached under
+  or else `go install` of `monitor-conformance` at the SDK's Go tag `sdk-go/v0.14.2`, cached under
   `~/.cache/monitor-hub/monitor-conformance/`. It fails a monitor whose `Watch` answers
   `UNIMPLEMENTED`. The test passes `monitor_dir`, so the command also checks `settings.json` and
   runs `validate-settings` with an empty environment.
