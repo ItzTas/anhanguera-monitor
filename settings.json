@@ -1,7 +1,7 @@
 {
   "settings_version": 1,
   "fields": [
-    {"name": "database_url", "label": "Database address", "type": "string", "secret": true, "required": true, "group": "Storage and logging", "env": "DATABASE_URL",
+    {"name": "database_url", "label": "Database address", "type": "string", "secret": true, "required": true, "provided": "database", "group": "Storage and logging", "env": "DATABASE_URL",
      "help": "Postgres connection string, with the role's password."},
     {"name": "ava_username", "label": "AVA username", "type": "string", "secret": true, "required": true, "group": "AVA account", "env": "AVA_USERNAME",
      "help": "The student's CPF. Dots, dashes and spaces are ignored."},

@@ -96,6 +96,17 @@ fn validate_settings_accepts_a_valid_environment() {
 }
 
 #[test]
+fn validate_settings_accepts_the_database_the_hub_provides() {
+    let mut environment = BASE;
+    environment[0].0 = "MONITOR_HUB_DATABASE_URL";
+
+    let exited = run(&environment);
+
+    assert_eq!(exited.status.code(), Some(0));
+    assert_eq!(answer(&exited), serde_json::json!({"problems": []}));
+}
+
+#[test]
 fn validate_settings_lists_conversion_problems_alone() {
     let exited = run(&[("REMINDER_HOUR", "x")]);
 

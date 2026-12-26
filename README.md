@@ -40,7 +40,7 @@ The monitor reads no secret from a file.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `DATABASE_URL` | required | Postgres address with the role's password, connected without TLS. |
+| `DATABASE_URL` | required | Postgres address with the role's password, connected without TLS. The hub provides it for a personal instance. |
 | `AVA_USERNAME` | required | The student's CPF. Dots, dashes and spaces are ignored. |
 | `AVA_PASSWORD` | required | The portal password. |
 | `COURSES` | required | Names of the courses to watch for coursework. Case and accents are ignored. |

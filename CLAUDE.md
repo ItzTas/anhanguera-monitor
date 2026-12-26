@@ -169,6 +169,10 @@ that is not UTF-8 is refused in a secret field (`AVA_PASSWORD is not valid UTF-8
 U+FFFD in place of the bad bytes in the others, where the monitor's own rules accept or refuse it.
 Durations are `0` or a whole number followed by `s`, `m` or `h`.
 
+`database_url` has `"provided": "database"`: for a personal instance the hub sends no value and the
+executor sets `MONITOR_HUB_DATABASE_URL`, which the SDK copies into the field when the document has
+none. A value already in the document wins.
+
 `DATABASE_URL` is `postgres://user:password@host:port/database?sslmode=disable` (`postgresql://`
 works too). Put the host, port, user, password and database in the URL.
 
